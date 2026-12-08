@@ -192,7 +192,8 @@ public class GraphQlSseHandler extends AbstractGraphQlHttpHandler {
 				this.sseBuilder.event("complete").data("");
 			}
 			catch (IOException exc) {
-				throw new RuntimeException(exc);
+				cancelWithError(exc);
+				return;
 			}
 			this.sseBuilder.complete();
 		}

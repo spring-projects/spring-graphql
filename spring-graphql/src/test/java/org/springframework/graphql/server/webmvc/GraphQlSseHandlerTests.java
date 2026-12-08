@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import graphql.schema.DataFetcher;
@@ -20,6 +21,7 @@ import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Hooks;
 import reactor.core.publisher.Mono;
 
 import org.springframework.graphql.BookSource;
@@ -40,8 +42,10 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 
 /**
  * Tests for {@link GraphQlSseHandler}.
@@ -191,6 +195,56 @@ class GraphQlSseHandlerTests {
 
 		response.writeTo(servletRequest, servletResponse, new DefaultContext());
 		await().atMost(Duration.ofMillis(500)).until(DATA_FETCHER_CANCELLED::get);
+	}
+
+	@Test
+	void shouldEndQuietlyWhenWritingCompleteEventFails() throws Exception {
+		GraphQlSseHandler handler = createSseHandler((env) -> Flux.empty());
+		MockHttpServletRequest servletRequest = createServletRequest(BOOK_SEARCH_REQUEST);
+		HttpServletResponse servletResponse = mock(HttpServletResponse.class);
+		ServletOutputStream outputStream = mock(ServletOutputStream.class);
+
+		willThrow(new IOException("broken pipe")).given(outputStream).write(any(byte[].class), anyInt(), anyInt());
+		given(servletResponse.getOutputStream()).willReturn(outputStream);
+
+		ServerRequest request = ServerRequest.create(servletRequest, MESSAGE_READERS);
+		ServerResponse response = handler.handleRequest(request);
+		if (response instanceof AsyncServerResponse asyncResponse) {
+			asyncResponse.block();
+		}
+
+		response.writeTo(servletRequest, servletResponse, new DefaultContext());
+
+		// Only the failed "complete" event: no error event or second "complete" for a client that has gone
+		then(outputStream).should(times(1)).write(any(byte[].class), anyInt(), anyInt());
+	}
+
+	@Test
+	void shouldEndQuietlyWhenWritingTerminalErrorFails() throws Exception {
+		GraphQlSseHandler handler = createSseHandler((env) -> Flux.error(new IllegalStateException("test error")));
+		MockHttpServletRequest servletRequest = createServletRequest(BOOK_SEARCH_REQUEST);
+		HttpServletResponse servletResponse = mock(HttpServletResponse.class);
+		ServletOutputStream outputStream = mock(ServletOutputStream.class);
+
+		willThrow(new IOException("broken pipe")).given(outputStream).write(any(byte[].class), anyInt(), anyInt());
+		given(servletResponse.getOutputStream()).willReturn(outputStream);
+
+		ServerRequest request = ServerRequest.create(servletRequest, MESSAGE_READERS);
+		ServerResponse response = handler.handleRequest(request);
+		if (response instanceof AsyncServerResponse asyncResponse) {
+			asyncResponse.block();
+		}
+
+		List<Throwable> droppedErrors = new CopyOnWriteArrayList<>();
+		Hooks.onErrorDropped(droppedErrors::add);
+		try {
+			response.writeTo(servletRequest, servletResponse, new DefaultContext());
+		}
+		finally {
+			Hooks.resetOnErrorDropped();
+		}
+
+		assertThat(droppedErrors).isEmpty();
 	}
 
 	@Test
