@@ -1,17 +1,15 @@
 name: Backport Bot
-
 on:
   issues:
     types: [labeled]
-  pull_request:
+  pull_request_target:
     types: [labeled]
   push:
     branches:
       - '*.x'
-permissions:
-  contents: read
 jobs:
   backport-issue:
+    if: "${{ github.event_name == 'push' || startsWith(github.event.label.name, 'for: backport-to-') }}"
     permissions:
       contents: read
       issues: write
@@ -19,6 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Create Backport Issue
-        uses: spring-io/backport-bot@v0.0.2
+        uses: spring-io/backport-bot@v0.0.4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
