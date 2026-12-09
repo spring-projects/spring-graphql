@@ -38,15 +38,6 @@ abstract class ArchitectureRules {
 				.allowEmptyShould(true);
 	}
 
-	static ArchRule classShouldNotUseSpringNullAnnotations() {
-		return ArchRuleDefinition.noClasses()
-				.should().dependOnClassesThat()
-				.haveFullyQualifiedName("org.jspecify.annotations.NonNull")
-				.orShould().dependOnClassesThat()
-				.haveFullyQualifiedName("org.jspecify.annotations.Nullable");
-	}
-
-
 	static ArchRule classesShouldNotImportForbiddenTypes() {
 		return ArchRuleDefinition.noClasses()
 				.should().dependOnClassesThat()
