@@ -517,8 +517,9 @@ The Javadoc of a class has some extra rules that are illustrated by the sample b
 ```
 
 * Each class must have a `@since` tag with the version in which the class was introduced.
-* The order of tags for type-level Javadoc is: `@author`, `@since`, `@param`, `@see`, `@deprecated`.
-* The order of tags for constructor-level, method-level, and field-level Javadoc is: `@param`, `@return`, `@throws`, `@since`, `@see`, `@deprecated`.
+* The order of tags for type-level Javadoc is: `@param`, `@author`, `@since`, `@see`, `@deprecated`.
+* The order of tags for constructor-level, method-level, and field-level Javadoc is: `@param`, `@return`, `@throws`, `@since`, `@deprecated`, `@see`.
+* The order of tags is enforced by Checkstyle.
 * In contrast to constructor-level, method-level, and field-level Javadoc, the paragraphs of a class description *are* separated by blank lines.
 
 The following are additional general rules to apply when writing Javadoc:
@@ -534,8 +535,7 @@ Any code change should come with new or updated tests.
 * Each test class name must end with a `Tests` suffix. Test classes and methods are package-private.
 * Use [AssertJ](https://assertj.github.io/doc/) for assertions and assumptions, including specialized assertions such as `assertThatIllegalArgumentException()` instead of `assertThatExceptionOfType(IllegalArgumentException.class)`.
 * Use [Mockito](https://site.mockito.org/) for mocks and spies.
-Use the standard Mockito API (for example, `when(...).thenReturn(...)`) instead of `BDDMockito` (for example, `given(...).willReturn(...)`).
-Existing usage of `BDDMockito` does not need to be migrated.
+Use `BDDMockito` (for example, `given(...).willReturn(...)`) instead of the standard Mockito API (for example, `when(...).thenReturn(...)`); this is enforced by Checkstyle.
 
 ### Reference Docs
 
