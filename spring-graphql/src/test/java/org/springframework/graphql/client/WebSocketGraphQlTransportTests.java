@@ -175,6 +175,21 @@ class WebSocketGraphQlTransportTests {
 	}
 
 	@Test
+	void webSocketControlFramesAreIgnored() {
+		TestWebSocketClient client = new TestWebSocketClient(new ControlFrameResponseHandler(this.response1));
+		WebSocketGraphQlTransport transport = createTransport(client);
+
+		StepVerifier.create(transport.execute(new DefaultGraphQlRequest("{Query1}")))
+				.expectNext(this.response1)
+				.expectComplete()
+				.verify(TIMEOUT);
+
+		assertActualClientMessages(client.getConnection(0),
+				GraphQlWebSocketMessage.connectionInit(null),
+				GraphQlWebSocketMessage.subscribe("1", new DefaultGraphQlRequest("{Query1}")));
+	}
+
+	@Test
 	void pingSending() {
 
 		GraphQlRequest request = this.mockServer.expectOperation("{Sub1}").andStream(Flux.empty());
@@ -402,6 +417,41 @@ class WebSocketGraphQlTransportTests {
 					})
 					.map(graphQlMessage -> this.codecDelegate.encode(session, graphQlMessage))
 			);
+		}
+
+	}
+
+
+	/**
+	 * Server handler that sends WebSocket PING and PONG control frames
+	 * before and after the "connection_ack".
+	 */
+	private static class ControlFrameResponseHandler implements WebSocketHandler {
+
+		private final GraphQlResponse response;
+
+		private final CodecDelegate codecDelegate = new CodecDelegate(ClientCodecConfigurer.create());
+
+		private ControlFrameResponseHandler(GraphQlResponse response) {
+			this.response = response;
+		}
+
+		@Override
+		public Mono<Void> handle(WebSocketSession session) {
+			return session.send(session.receive()
+					.flatMap(webSocketMessage -> {
+						GraphQlWebSocketMessage message = this.codecDelegate.decode(webSocketMessage);
+						return switch (message.resolvedType()) {
+							case CONNECTION_INIT -> Flux.just(
+									session.pongMessage(factory -> factory.allocateBuffer(0)),
+									this.codecDelegate.encode(session, GraphQlWebSocketMessage.connectionAck(null)),
+									session.pingMessage(factory -> factory.allocateBuffer(0)),
+									session.pongMessage(factory -> factory.allocateBuffer(0)));
+							case SUBSCRIBE -> Flux.just(this.codecDelegate.encode(session,
+									GraphQlWebSocketMessage.next("1", this.response.toMap())));
+							default -> Flux.error(new IllegalStateException("Unexpected message: " + message));
+						};
+					}));
 		}
 
 	}

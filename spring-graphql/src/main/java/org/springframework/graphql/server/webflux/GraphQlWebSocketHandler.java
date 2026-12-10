@@ -184,7 +184,7 @@ public class GraphQlWebSocketHandler implements WebSocketHandler, CorsConfigurat
 				})
 				.subscribe();
 
-		return session.send(session.receive().flatMap((webSocketMessage) -> {
+		return session.send(session.receive().filter(this::isDataMessage).flatMap((webSocketMessage) -> {
 			GraphQlWebSocketMessage message = this.codecDelegate.decode(webSocketMessage);
 			if (message == null) {
 				return GraphQlStatus.close(session, GraphQlStatus.INVALID_MESSAGE_STATUS);
@@ -248,6 +248,10 @@ public class GraphQlWebSocketHandler implements WebSocketHandler, CorsConfigurat
 				}
 			}
 		}).doOnNext(sessionInfo::onMessageSent));
+	}
+
+	private boolean isDataMessage(WebSocketMessage message) {
+		return (message.getType() != WebSocketMessage.Type.PING && message.getType() != WebSocketMessage.Type.PONG);
 	}
 
 

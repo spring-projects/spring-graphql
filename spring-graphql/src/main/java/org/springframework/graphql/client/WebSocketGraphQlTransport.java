@@ -34,6 +34,7 @@ import org.springframework.http.codec.CodecConfigurer;
 import org.springframework.util.Assert;
 import org.springframework.web.reactive.socket.CloseStatus;
 import org.springframework.web.reactive.socket.WebSocketHandler;
+import org.springframework.web.reactive.socket.WebSocketMessage;
 import org.springframework.web.reactive.socket.WebSocketSession;
 import org.springframework.web.reactive.socket.client.WebSocketClient;
 
@@ -249,6 +250,7 @@ final class WebSocketGraphQlTransport implements GraphQlTransport {
 							.map((message) -> this.codecDelegate.encode(session, message)));
 
 			Mono<Void> receiveCompletion = session.receive()
+					.filter(this::isDataMessage)
 					.flatMap((webSocketMessage) -> {
 						if (sessionNotInitialized()) {
 							try {
@@ -307,6 +309,10 @@ final class WebSocketGraphQlTransport implements GraphQlTransport {
 							Flux.empty())
 					.then();
 			return Mono.zip(sendCompletion, receiveCompletion.then()).then();
+		}
+
+		private boolean isDataMessage(WebSocketMessage message) {
+			return (message.getType() != WebSocketMessage.Type.PING && message.getType() != WebSocketMessage.Type.PONG);
 		}
 
 		private boolean sessionNotInitialized() {
