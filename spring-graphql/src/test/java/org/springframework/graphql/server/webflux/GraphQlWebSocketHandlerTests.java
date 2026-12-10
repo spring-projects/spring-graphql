@@ -238,6 +238,25 @@ class GraphQlWebSocketHandlerTests extends WebSocketHandlerTestSupport {
 	}
 
 	@Test
+	void webSocketControlFramesAreIgnored() {
+		TestWebSocketSession session = handle(Flux.just(
+				toWebSocketMessage("{\"type\":\"connection_init\"}"),
+				toControlMessage(WebSocketMessage.Type.PONG),
+				toControlMessage(WebSocketMessage.Type.PING),
+				toWebSocketMessage(BOOK_SUBSCRIPTION)));
+
+		StepVerifier.create(session.getOutput())
+				.consumeNextWith((message) -> assertMessageType(message, CONNECTION_ACK))
+				.consumeNextWith((message) -> assertMessageType(message, GraphQlWebSocketMessageType.NEXT))
+				.consumeNextWith((message) -> assertMessageType(message, GraphQlWebSocketMessageType.NEXT))
+				.consumeNextWith((message) -> assertMessageType(message, GraphQlWebSocketMessageType.COMPLETE))
+				.expectComplete()
+				.verify(TIMEOUT);
+
+		assertThat(session.closeStatus().toFuture()).as("Session should not be closed").isNotDone();
+	}
+
+	@Test
 	void connectionClosedHandling() {
 
 		CloseStatus closeStatus = CloseStatus.PROTOCOL_ERROR;
@@ -520,6 +539,10 @@ class GraphQlWebSocketHandlerTests extends WebSocketHandlerTestSupport {
 	private static WebSocketMessage toWebSocketMessage(String data) {
 		DataBuffer buffer = DefaultDataBufferFactory.sharedInstance.wrap(data.getBytes(StandardCharsets.UTF_8));
 		return new WebSocketMessage(WebSocketMessage.Type.TEXT, buffer);
+	}
+
+	private static WebSocketMessage toControlMessage(WebSocketMessage.Type type) {
+		return new WebSocketMessage(type, DefaultDataBufferFactory.sharedInstance.allocateBuffer(0));
 	}
 
 	@SuppressWarnings("ConstantConditions")
